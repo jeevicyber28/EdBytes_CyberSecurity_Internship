@@ -34,6 +34,20 @@ class TestPhishingTriage(unittest.TestCase):
         self.assertEqual(res["verdict"], "no_obvious_red_flags")
         self.assertEqual(res["indicator_count"], 0)
 
+    def test_at_symbol_in_query_is_not_flagged_as_userinfo_while_netloc_is(self):
+        query_flags = inspect_url("https://portal.university.edu/profile?email=student@university.edu")
+        self.assertFalse(any("userinfo" in f for f in query_flags))
+
+        userinfo_flags = inspect_url("https://bank.com@evil.example/login")
+        self.assertTrue(any("userinfo" in f for f in userinfo_flags))
+
+        trailing_dot_res = analyze_message(
+            subject="Document",
+            body="Attached.",
+            attachments=["report.exe."],
+        )
+        self.assertEqual(trailing_dot_res["verdict"], "review_out_of_band")
+
 
 if __name__ == "__main__":
     unittest.main()

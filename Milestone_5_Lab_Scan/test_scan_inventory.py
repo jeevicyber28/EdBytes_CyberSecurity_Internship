@@ -18,6 +18,18 @@ class TestScanInventory(unittest.TestCase):
         summary = parse_scan_text("")
         self.assertEqual(summary["open_ports"], [])
         self.assertEqual(summary["closed_ports"], [])
+        self.assertEqual(summary["filtered_ports"], [])
+
+    def test_filters_out_of_range_ports_and_tracks_filtered(self):
+        sample = "\n".join([
+            "Target: 127.0.0.1",
+            "0/tcp open invalid-zero",
+            "443/tcp filtered https",
+            "70000/tcp open invalid-high",
+        ])
+        summary = parse_scan_text(sample)
+        self.assertEqual(summary["open_ports"], [])
+        self.assertEqual([p["port"] for p in summary["filtered_ports"]], [443])
 
 
 if __name__ == "__main__":

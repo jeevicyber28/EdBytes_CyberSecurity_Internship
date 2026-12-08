@@ -1,7 +1,8 @@
+import struct
 import tempfile
 import unittest
 from pathlib import Path
-from pcap_inspector import parse_pcap
+from pcap_inspector import PCAP_MAGIC_LE, decode_dns_qname, parse_pcap
 
 
 class TestPcapInspector(unittest.TestCase):
@@ -28,6 +29,22 @@ class TestPcapInspector(unittest.TestCase):
             bad.write_bytes(b"\x00" * 32)
             with self.assertRaises(ValueError):
                 parse_pcap(bad)
+
+    def test_dns_compression_pointer_and_truncated_pcap_safety(self):
+        # DNS header (12 bytes) + "api" + pointer back to offset 12 + self-loop guard
+        payload = b"\x00" * 12 + b"\x03api\x07example\x00"
+        self.assertEqual(decode_dns_qname(payload, 12), "api.example")
+
+        # Cyclic compression pointer must terminate safely without infinite loop
+        cyclic = b"\x00" * 12 + b"\xc0\x0c"
+        self.assertEqual(decode_dns_qname(cyclic, 12), "")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            trunc = Path(tmp) / "trunc.pcap"
+            global_hdr = struct.pack("<IHHiIII", PCAP_MAGIC_LE, 2, 4, 0, 0, 65535, 1)
+            rec_hdr = struct.pack("<IIII", 1700000000, 0, 100, 100)
+            trunc.write_bytes(global_hdr + rec_hdr + b"\x00" * 10)
+            self.assertEqual(parse_pcap(trunc), [])
 
 
 if __name__ == "__main__":
