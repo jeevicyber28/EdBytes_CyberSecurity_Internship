@@ -14,12 +14,24 @@ PCAP_MAGIC_LE = 0xA1B2C3D4
 def decode_dns_qname(payload: bytes, offset: int = 12) -> str:
     labels: list[str] = []
     pos = offset
-    while pos < len(payload):
+    visited: set[int] = set()
+    while 0 <= pos < len(payload):
+        if pos in visited:
+            break
+        visited.add(pos)
         length = payload[pos]
         pos += 1
         if length == 0:
             break
-        if pos + length > len(payload):
+        if (length & 0xC0) == 0xC0:
+            if pos >= len(payload):
+                break
+            pointer = ((length & 0x3F) << 8) | payload[pos]
+            if pointer >= len(payload):
+                break
+            pos = pointer
+            continue
+        if length > 63 or pos + length > len(payload):
             break
         labels.append(payload[pos : pos + length].decode("ascii", errors="replace"))
         pos += length
@@ -42,6 +54,8 @@ def parse_pcap(file_path: Path) -> list[dict]:
     while offset + 16 <= len(raw):
         ts_sec, ts_usec, incl_len, _orig_len = struct.unpack("<IIII", raw[offset : offset + 16])
         offset += 16
+        if offset + incl_len > len(raw):
+            break
         frame_bytes = raw[offset : offset + incl_len]
         offset += incl_len
         frame_no += 1
@@ -54,6 +68,8 @@ def parse_pcap(file_path: Path) -> list[dict]:
             continue
 
         ihl = (frame_bytes[14] & 0x0F) * 4
+        if ihl < 20 or 14 + ihl > len(frame_bytes):
+            continue
         proto = frame_bytes[23]
         src_ip = str(ipaddress.IPv4Address(frame_bytes[26:30]))
         dst_ip = str(ipaddress.IPv4Address(frame_bytes[30:34]))
@@ -77,6 +93,8 @@ def parse_pcap(file_path: Path) -> list[dict]:
         elif proto == 6 and len(frame_bytes) >= l4_start + 20:
             src_port, dst_port = struct.unpack("!HH", frame_bytes[l4_start : l4_start + 4])
             tcp_hdr_len = ((frame_bytes[l4_start + 12] >> 4) & 0x0F) * 4
+            if tcp_hdr_len < 20 or l4_start + tcp_hdr_len > len(frame_bytes):
+                continue
             record.update({"transport": "TCP", "src_port": src_port, "dst_port": dst_port})
             app_data = frame_bytes[l4_start + tcp_hdr_len :]
             text = app_data.decode("ascii", errors="replace")

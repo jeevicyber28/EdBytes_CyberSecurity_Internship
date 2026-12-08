@@ -21,10 +21,13 @@ def parse_scan_text(text: str) -> dict:
             continue
         match = PORT_LINE_RE.match(stripped)
         if match:
-            port_num, proto, state, service = match.groups()
+            port_num_str, proto, state, service = match.groups()
+            port_num = int(port_num_str)
+            if not (1 <= port_num <= 65535):
+                continue
             ports.append(
                 {
-                    "port": int(port_num),
+                    "port": port_num,
                     "protocol": proto,
                     "state": state,
                     "service_label": service,
@@ -33,6 +36,7 @@ def parse_scan_text(text: str) -> dict:
 
     open_ports = [p for p in ports if p["state"] == "open"]
     closed_ports = [p for p in ports if p["state"] == "closed"]
+    filtered_ports = [p for p in ports if p["state"] == "filtered"]
 
     defensive_checks = [
         f"Port {p['port']}/{p['protocol']} ({p['service_label']}): verify intended bind scope (127.0.0.1 vs 0.0.0.0) and vendor patch status."
@@ -43,6 +47,7 @@ def parse_scan_text(text: str) -> dict:
         "target": target,
         "open_ports": open_ports,
         "closed_ports": closed_ports,
+        "filtered_ports": filtered_ports,
         "defensive_checks": defensive_checks,
         "disclaimer": "Open port or service label alone does not prove software version or vulnerability.",
     }

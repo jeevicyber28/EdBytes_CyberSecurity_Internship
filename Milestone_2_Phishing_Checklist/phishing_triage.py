@@ -32,7 +32,7 @@ def inspect_url(raw_url: str) -> list[str]:
     if host.endswith(".invalid") or host.endswith(".example"):
         findings.append(f"reserved/unverified synthetic domain ({host})")
 
-    if "@" in raw_url:
+    if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
         findings.append("contains '@' userinfo trick in URL")
 
     if host.count("-") >= 2 or host.count(".") >= 3:
@@ -54,7 +54,7 @@ def analyze_message(subject: str, body: str, urls: list[str] | None = None, atta
     if "mismatched" in combined or "changed bank" in combined:
         indicators.append("payment destination change or mismatch mentioned")
 
-    if "password" in combined and urls:
+    if re.search(r"\bpasswords?\b", combined) and urls:
         indicators.append("message combines credential request with external link")
 
     for url in urls:
@@ -62,7 +62,7 @@ def analyze_message(subject: str, body: str, urls: list[str] | None = None, atta
             indicators.append(f"URL [{url}]: {flag}")
 
     for filename in attachments:
-        lower = filename.strip().lower()
+        lower = filename.strip().rstrip(".").lower()
         if lower.endswith(RISKY_EXTENSIONS):
             indicators.append(f"unexpected risky attachment extension: '{filename}'")
 
