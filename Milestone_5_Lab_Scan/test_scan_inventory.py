@@ -31,6 +31,17 @@ class TestScanInventory(unittest.TestCase):
         self.assertEqual(summary["open_ports"], [])
         self.assertEqual([p["port"] for p in summary["filtered_ports"]], [443])
 
+    def test_case_insensitive_target_and_port_deduplication(self):
+        sample = "\n".join([
+            "target: 127.0.0.1",
+            "8080/TCP open http-alt",
+            "8080/tcp open http-alt",
+        ])
+        summary = parse_scan_text(sample)
+        self.assertEqual(summary["target"], "127.0.0.1")
+        self.assertEqual(len(summary["open_ports"]), 1)
+        self.assertEqual(summary["open_ports"][0]["protocol"], "tcp")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -11,10 +11,10 @@ RISKY_EXTENSIONS = (".exe", ".scr", ".js", ".vbs", ".ps1", ".docm", ".xlsm", ".z
 URGENCY_TERMS = ("urgent", "immediately", "suspended", "verify now", "wire transfer", "overdue")
 
 
-def inspect_url(raw_url: str) -> list[str]:
+def inspect_url(raw_url: str | None) -> list[str]:
     findings: list[str] = []
-    parsed = urlparse(raw_url.strip())
-    host = (parsed.hostname or "").lower()
+    parsed = urlparse((raw_url or "").strip())
+    host = (parsed.hostname or "").lower().rstrip(".")
 
     if not host:
         findings.append("missing or unparseable hostname")
@@ -41,10 +41,15 @@ def inspect_url(raw_url: str) -> list[str]:
     return findings
 
 
-def analyze_message(subject: str, body: str, urls: list[str] | None = None, attachments: list[str] | None = None) -> dict:
-    urls = urls or []
-    attachments = attachments or []
-    combined = f"{subject} {body}".lower()
+def analyze_message(
+    subject: str | None,
+    body: str | None,
+    urls: list[str] | None = None,
+    attachments: list[str] | None = None,
+) -> dict:
+    urls = [u for u in (urls or []) if u is not None]
+    attachments = [a for a in (attachments or []) if a is not None]
+    combined = f"{subject or ''} {body or ''}".lower()
 
     indicators: list[str] = []
     for term in URGENCY_TERMS:

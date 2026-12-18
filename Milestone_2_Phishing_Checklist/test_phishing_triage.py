@@ -48,6 +48,14 @@ class TestPhishingTriage(unittest.TestCase):
         )
         self.assertEqual(trailing_dot_res["verdict"], "review_out_of_band")
 
+    def test_handles_none_fields_and_fqdn_trailing_dot(self):
+        self.assertTrue(any("missing or unparseable hostname" in f for f in inspect_url(None)))
+        self.assertTrue(any("reserved/unverified synthetic domain" in f for f in inspect_url("https://evil.example./login")))
+        clean_res = analyze_message(subject=None, body=None, urls=[None], attachments=[None])
+        self.assertEqual(clean_res["verdict"], "no_obvious_red_flags")
+        flagged_res = analyze_message(subject=None, body=None, urls=["https://evil.example./login"])
+        self.assertEqual(flagged_res["verdict"], "review_out_of_band")
+
 
 if __name__ == "__main__":
     unittest.main()

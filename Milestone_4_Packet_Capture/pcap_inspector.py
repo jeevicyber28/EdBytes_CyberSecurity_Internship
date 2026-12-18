@@ -9,6 +9,9 @@ import sys
 from pathlib import Path
 
 PCAP_MAGIC_LE = 0xA1B2C3D4
+PCAP_MAGIC_BE = 0xD4C3B2A1
+PCAP_MAGIC_NS_LE = 0xA1B23C4D
+PCAP_MAGIC_NS_BE = 0x4D3CB2A1
 
 
 def decode_dns_qname(payload: bytes, offset: int = 12) -> str:
@@ -44,7 +47,11 @@ def parse_pcap(file_path: Path) -> list[dict]:
         raise ValueError("File too small to contain a valid 24-byte PCAP global header.")
 
     magic = struct.unpack("<I", raw[:4])[0]
-    if magic != PCAP_MAGIC_LE:
+    if magic in (PCAP_MAGIC_LE, PCAP_MAGIC_NS_LE):
+        endian = "<"
+    elif magic in (PCAP_MAGIC_BE, PCAP_MAGIC_NS_BE):
+        endian = ">"
+    else:
         raise ValueError(f"Unsupported PCAP magic header: 0x{magic:08x}")
 
     offset = 24
@@ -52,7 +59,7 @@ def parse_pcap(file_path: Path) -> list[dict]:
     frame_no = 0
 
     while offset + 16 <= len(raw):
-        ts_sec, ts_usec, incl_len, _orig_len = struct.unpack("<IIII", raw[offset : offset + 16])
+        ts_sec, ts_usec, incl_len, _orig_len = struct.unpack(f"{endian}IIII", raw[offset : offset + 16])
         offset += 16
         if offset + incl_len > len(raw):
             break
@@ -99,8 +106,8 @@ def parse_pcap(file_path: Path) -> list[dict]:
             app_data = frame_bytes[l4_start + tcp_hdr_len :]
             text = app_data.decode("ascii", errors="replace")
             if text.startswith(("GET ", "POST ", "HEAD ", "PUT ")):
-                lines = text.split("\r\n")
-                parts = lines[0].split(" ")
+                lines = text.splitlines()
+                parts = lines[0].split(" ") if lines else []
                 record["protocol"] = "HTTP"
                 record["http_method"] = parts[0] if len(parts) > 0 else ""
                 record["http_path"] = parts[1] if len(parts) > 1 else ""

@@ -14,21 +14,25 @@ def parse_scan_text(text: str) -> dict:
     target = ""
     ports: list[dict] = []
 
+    seen_ports: set[tuple[int, str]] = set()
+
     for line in text.splitlines():
         stripped = line.strip()
-        if stripped.startswith("Target:"):
+        if stripped.lower().startswith("target:"):
             target = stripped.split(":", 1)[1].strip()
             continue
         match = PORT_LINE_RE.match(stripped)
         if match:
             port_num_str, proto, state, service = match.groups()
             port_num = int(port_num_str)
-            if not (1 <= port_num <= 65535):
+            proto_lower = proto.lower()
+            if not (1 <= port_num <= 65535) or (port_num, proto_lower) in seen_ports:
                 continue
+            seen_ports.add((port_num, proto_lower))
             ports.append(
                 {
                     "port": port_num,
-                    "protocol": proto,
+                    "protocol": proto_lower,
                     "state": state,
                     "service_label": service,
                 }

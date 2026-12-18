@@ -46,6 +46,27 @@ class TestPcapInspector(unittest.TestCase):
             trunc.write_bytes(global_hdr + rec_hdr + b"\x00" * 10)
             self.assertEqual(parse_pcap(trunc), [])
 
+    def test_big_endian_pcap_and_lf_http_headers(self):
+        # Construct minimal IPv4/TCP frame carrying LF-separated HTTP GET request inside big-endian PCAP
+        http_payload = b"GET /health HTTP/1.1\nHost: soc.example\n\n"
+        tcp_hdr = struct.pack("!HHIIHHHH", 50000, 80, 1, 0, (5 << 12), 8192, 0, 0)
+        ip_total_len = 20 + len(tcp_hdr) + len(http_payload)
+        ip_hdr = struct.pack("!BBHHHBBH4s4s", 0x45, 0, ip_total_len, 1, 0, 64, 6, 0, b"\xc0\x00\x02\x01", b"\xc0\x00\x02\x02")
+        eth_hdr = b"\x00" * 12 + b"\x08\x00"
+        frame = eth_hdr + ip_hdr + tcp_hdr + http_payload
+
+        global_hdr = struct.pack(">IHHiIII", PCAP_MAGIC_LE, 2, 4, 0, 0, 65535, 1)
+        rec_hdr = struct.pack(">IIII", 1700000001, 250, len(frame), len(frame))
+        with tempfile.TemporaryDirectory() as tmp:
+            be_pcap = Path(tmp) / "be_lf.pcap"
+            be_pcap.write_bytes(global_hdr + rec_hdr + frame)
+            packets = parse_pcap(be_pcap)
+
+        self.assertEqual(len(packets), 1)
+        self.assertEqual(packets[0]["protocol"], "HTTP")
+        self.assertEqual(packets[0]["http_path"], "/health")
+        self.assertEqual(packets[0]["http_host"], "soc.example")
+
 
 if __name__ == "__main__":
     unittest.main()
