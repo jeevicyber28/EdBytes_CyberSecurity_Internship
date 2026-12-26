@@ -7,16 +7,15 @@ import re
 import sys
 from pathlib import Path
 
-PORT_LINE_RE = re.compile(r"^(\d+)/(\w+)\s+(open|closed|filtered)\s+(\S+)")
+PORT_LINE_RE = re.compile(r"^(\d+)/(\w+)\s+(open|closed|filtered)\s+(\S+)", re.IGNORECASE)
 
 
-def parse_scan_text(text: str) -> dict:
+def parse_scan_text(text: str | None) -> dict:
     target = ""
     ports: list[dict] = []
-
     seen_ports: set[tuple[int, str]] = set()
 
-    for line in text.splitlines():
+    for line in (text or "").splitlines():
         stripped = line.strip()
         if stripped.lower().startswith("target:"):
             target = stripped.split(":", 1)[1].strip()
@@ -26,6 +25,7 @@ def parse_scan_text(text: str) -> dict:
             port_num_str, proto, state, service = match.groups()
             port_num = int(port_num_str)
             proto_lower = proto.lower()
+            state_lower = state.lower()
             if not (1 <= port_num <= 65535) or (port_num, proto_lower) in seen_ports:
                 continue
             seen_ports.add((port_num, proto_lower))
@@ -33,7 +33,7 @@ def parse_scan_text(text: str) -> dict:
                 {
                     "port": port_num,
                     "protocol": proto_lower,
-                    "state": state,
+                    "state": state_lower,
                     "service_label": service,
                 }
             )

@@ -6,7 +6,13 @@ import secrets
 
 
 def derive_hash(value: bytes, salt: bytes, iterations: int = 100_000) -> bytes:
-    return hashlib.pbkdf2_hmac("sha256", value, salt, iterations)
+    if not isinstance(value, (bytes, bytearray)):
+        raise TypeError("value must be bytes-like")
+    if not isinstance(salt, (bytes, bytearray)) or len(salt) == 0:
+        raise ValueError("salt must be non-empty bytes-like")
+    if isinstance(iterations, bool) or not isinstance(iterations, int) or iterations < 1:
+        raise ValueError("iterations must be a positive integer")
+    return hashlib.pbkdf2_hmac("sha256", bytes(value), bytes(salt), iterations)
 
 
 def main() -> None:

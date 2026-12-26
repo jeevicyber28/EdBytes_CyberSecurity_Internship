@@ -9,19 +9,26 @@ from urllib.parse import urlparse
 
 RISKY_EXTENSIONS = (".exe", ".scr", ".js", ".vbs", ".ps1", ".docm", ".xlsm", ".zip", ".iso")
 URGENCY_TERMS = ("urgent", "immediately", "suspended", "verify now", "wire transfer", "overdue")
+DANGEROUS_SCHEMES = ("javascript", "data", "file", "vbscript")
+BIDI_CONTROL_RE = re.compile(r"[\u202a-\u202e\u2066-\u2069]")
 
 
 def inspect_url(raw_url: str | None) -> list[str]:
     findings: list[str] = []
     parsed = urlparse((raw_url or "").strip())
+    scheme = (parsed.scheme or "").lower()
+    if scheme in DANGEROUS_SCHEMES:
+        findings.append(f"dangerous non-HTTP URI scheme ({scheme})")
+        return findings
+
     host = (parsed.hostname or "").lower().rstrip(".")
 
     if not host:
         findings.append("missing or unparseable hostname")
         return findings
 
-    if parsed.scheme != "https":
-        findings.append(f"non-HTTPS scheme ({parsed.scheme or 'none'})")
+    if scheme != "https":
+        findings.append(f"non-HTTPS scheme ({scheme or 'none'})")
 
     try:
         ipaddress.ip_address(host)
@@ -67,8 +74,10 @@ def analyze_message(
             indicators.append(f"URL [{url}]: {flag}")
 
     for filename in attachments:
-        lower = filename.strip().rstrip(".").lower()
-        if lower.endswith(RISKY_EXTENSIONS):
+        if BIDI_CONTROL_RE.search(filename):
+            indicators.append(f"filename contains bidirectional override spoofing character: '{filename}'")
+        cleaned = BIDI_CONTROL_RE.sub("", filename).strip().rstrip(".").lower()
+        if cleaned.endswith(RISKY_EXTENSIONS):
             indicators.append(f"unexpected risky attachment extension: '{filename}'")
 
     verdict = "review_out_of_band" if indicators else "no_obvious_red_flags"
