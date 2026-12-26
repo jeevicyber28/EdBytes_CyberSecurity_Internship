@@ -2,7 +2,7 @@ import struct
 import tempfile
 import unittest
 from pathlib import Path
-from pcap_inspector import PCAP_MAGIC_LE, decode_dns_qname, parse_pcap
+from pcap_inspector import PCAP_MAGIC_LE, PCAP_MAGIC_NS_LE, decode_dns_qname, parse_pcap
 
 
 class TestPcapInspector(unittest.TestCase):
@@ -31,11 +31,9 @@ class TestPcapInspector(unittest.TestCase):
                 parse_pcap(bad)
 
     def test_dns_compression_pointer_and_truncated_pcap_safety(self):
-        # DNS header (12 bytes) + "api" + pointer back to offset 12 + self-loop guard
         payload = b"\x00" * 12 + b"\x03api\x07example\x00"
         self.assertEqual(decode_dns_qname(payload, 12), "api.example")
 
-        # Cyclic compression pointer must terminate safely without infinite loop
         cyclic = b"\x00" * 12 + b"\xc0\x0c"
         self.assertEqual(decode_dns_qname(cyclic, 12), "")
 
@@ -47,7 +45,6 @@ class TestPcapInspector(unittest.TestCase):
             self.assertEqual(parse_pcap(trunc), [])
 
     def test_big_endian_pcap_and_lf_http_headers(self):
-        # Construct minimal IPv4/TCP frame carrying LF-separated HTTP GET request inside big-endian PCAP
         http_payload = b"GET /health HTTP/1.1\nHost: soc.example\n\n"
         tcp_hdr = struct.pack("!HHIIHHHH", 50000, 80, 1, 0, (5 << 12), 8192, 0, 0)
         ip_total_len = 20 + len(tcp_hdr) + len(http_payload)
@@ -66,6 +63,21 @@ class TestPcapInspector(unittest.TestCase):
         self.assertEqual(packets[0]["protocol"], "HTTP")
         self.assertEqual(packets[0]["http_path"], "/health")
         self.assertEqual(packets[0]["http_host"], "soc.example")
+
+    def test_nanosecond_pcap_formats_nine_fractional_digits(self):
+        tcp_hdr = struct.pack("!HHIIHHHH", 44444, 443, 1, 0, (5 << 12), 8192, 0, 0)
+        ip_hdr = struct.pack("!BBHHHBBH4s4s", 0x45, 0, 20 + len(tcp_hdr), 1, 0, 64, 6, 0, b"\xc0\x00\x02\x01", b"\xc0\x00\x02\x02")
+        frame = b"\x00" * 12 + b"\x08\x00" + ip_hdr + tcp_hdr
+
+        global_hdr = struct.pack("<IHHiIII", PCAP_MAGIC_NS_LE, 2, 4, 0, 0, 65535, 1)
+        rec_hdr = struct.pack("<IIII", 1700000002, 42, len(frame), len(frame))
+        with tempfile.TemporaryDirectory() as tmp:
+            ns_pcap = Path(tmp) / "ns.pcap"
+            ns_pcap.write_bytes(global_hdr + rec_hdr + frame)
+            packets = parse_pcap(ns_pcap)
+
+        self.assertEqual(len(packets), 1)
+        self.assertEqual(packets[0]["timestamp"], "1700000002.000000042")
 
 
 if __name__ == "__main__":

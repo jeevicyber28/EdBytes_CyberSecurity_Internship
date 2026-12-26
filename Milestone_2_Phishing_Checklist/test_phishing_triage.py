@@ -56,6 +56,13 @@ class TestPhishingTriage(unittest.TestCase):
         flagged_res = analyze_message(subject=None, body=None, urls=["https://evil.example./login"])
         self.assertEqual(flagged_res["verdict"], "review_out_of_band")
 
+    def test_flags_dangerous_uri_schemes_and_bidi_spoofing_attachments(self):
+        self.assertTrue(any("dangerous non-HTTP URI scheme" in f for f in inspect_url("javascript:alert(1)")))
+        self.assertTrue(any("dangerous non-HTTP URI scheme" in f for f in inspect_url("data:text/html,<script>1</script>")))
+        rlo_res = analyze_message(subject="Invoice", body="Open", attachments=["invoice\u202efd.exe"])
+        self.assertEqual(rlo_res["verdict"], "review_out_of_band")
+        self.assertTrue(any("bidirectional override" in item for item in rlo_res["indicators"]))
+
 
 if __name__ == "__main__":
     unittest.main()

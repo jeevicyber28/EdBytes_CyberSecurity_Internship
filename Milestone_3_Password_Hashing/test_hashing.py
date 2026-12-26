@@ -18,6 +18,16 @@ class TestSaltedHashing(unittest.TestCase):
         self.assertFalse(hmac.compare_digest(stored, derive_hash(b"", salt)))
         self.assertFalse(hmac.compare_digest(stored, derive_hash(b"Dummy-Practice-Value", salt)))
 
+    def test_rejects_invalid_inputs_and_iterations(self):
+        with self.assertRaises(TypeError):
+            derive_hash("not-bytes", b"\x01" * 16)  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            derive_hash(b"pw", b"")
+        with self.assertRaises(ValueError):
+            derive_hash(b"pw", b"\x01" * 16, iterations=0)
+        with self.assertRaises(ValueError):
+            derive_hash(b"pw", b"\x01" * 16, iterations=True)  # type: ignore[arg-type]
+
 
 if __name__ == "__main__":
     unittest.main()

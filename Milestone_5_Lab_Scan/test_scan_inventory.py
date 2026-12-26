@@ -42,6 +42,20 @@ class TestScanInventory(unittest.TestCase):
         self.assertEqual(len(summary["open_ports"]), 1)
         self.assertEqual(summary["open_ports"][0]["protocol"], "tcp")
 
+    def test_case_insensitive_states_and_none_input(self):
+        empty = parse_scan_text(None)
+        self.assertEqual(empty["open_ports"], [])
+        sample = "\n".join([
+            "Target: 127.0.0.1",
+            "443/TCP OPEN https",
+            "22/tcp Filtered ssh",
+            "80/tcp CLOSED http",
+        ])
+        summary = parse_scan_text(sample)
+        self.assertEqual([p["port"] for p in summary["open_ports"]], [443])
+        self.assertEqual([p["port"] for p in summary["filtered_ports"]], [22])
+        self.assertEqual([p["port"] for p in summary["closed_ports"]], [80])
+
 
 if __name__ == "__main__":
     unittest.main()
