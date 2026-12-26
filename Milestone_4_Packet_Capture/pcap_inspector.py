@@ -53,13 +53,14 @@ def parse_pcap(file_path: Path) -> list[dict]:
         endian = ">"
     else:
         raise ValueError(f"Unsupported PCAP magic header: 0x{magic:08x}")
+    is_nanos = magic in (PCAP_MAGIC_NS_LE, PCAP_MAGIC_NS_BE)
 
     offset = 24
     packets: list[dict] = []
     frame_no = 0
 
     while offset + 16 <= len(raw):
-        ts_sec, ts_usec, incl_len, _orig_len = struct.unpack(f"{endian}IIII", raw[offset : offset + 16])
+        ts_sec, ts_sub, incl_len, _orig_len = struct.unpack(f"{endian}IIII", raw[offset : offset + 16])
         offset += 16
         if offset + incl_len > len(raw):
             break
@@ -82,9 +83,10 @@ def parse_pcap(file_path: Path) -> list[dict]:
         dst_ip = str(ipaddress.IPv4Address(frame_bytes[30:34]))
         l4_start = 14 + ihl
 
+        ts_str = f"{ts_sec}.{ts_sub:09d}" if is_nanos else f"{ts_sec}.{ts_sub:06d}"
         record: dict = {
             "frame": frame_no,
-            "timestamp": f"{ts_sec}.{ts_usec:06d}",
+            "timestamp": ts_str,
             "src_ip": src_ip,
             "dst_ip": dst_ip,
             "length": incl_len,
